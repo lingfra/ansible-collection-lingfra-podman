@@ -91,6 +91,13 @@ argument_specs:
                 [**ansible.builtin.copy**](https://docs.ansible.com/ansible/latest/collections/ansible/builtin/copy_module.html),
                 i.e. in the `files` directory next to the playbook."
               - "Mutually exclusive with `settings` and `content`."
+      podman_config_storage_dropins_exclusive:
+        type: "bool"
+        default: false
+        description:
+          - "Whether `*.conf` files in the storage drop-in directories in `/etc/containers` that are not in `podman_config_storage_dropins` are removed."
+          - "This includes `storage.conf.d`, `storage.rootful.conf.d`, `storage.rootless.conf.d` and its UID directories."
+          - "Files in `/usr/share/containers` and in the home directories of users are not touched."
     examples: |
       ```yaml
       - name: "Configure Podman"
@@ -100,6 +107,7 @@ argument_specs:
             ansible.builtin.import_role:
               name: lingfra.podman.podman_config
             vars:
+              podman_config_storage_dropins_exclusive: true
               podman_config_storage_dropins:
                 # store images pulled by rootful Podman on a separate partition
                 - name: 50-imagestore

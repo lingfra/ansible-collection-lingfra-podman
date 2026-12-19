@@ -27,6 +27,12 @@ Type: list of dicts of `podman_config_storage_dropins` [options](#options-for-ma
 
 A list of drop-in files for the storage configuration of Podman (see [**containers-storage.conf(5)**](https://github.com/containers/container-libs/blob/main/storage/docs/containers-storage.conf.5.md)). Every entry is written to `/etc/containers/storage.conf.d/<name>.conf` or to the directory of its `scope`. Podman loads the drop-ins after the main `storage.conf` in the lexicographic order of their file names, later files override earlier ones (see [**containers-config(5)**](https://github.com/containers/container-libs/blob/main/common/docs/containers-config.5.md)). Changing `driver`, `graphroot`, `runroot` or `imagestore` on a host with existing storage can make existing images and containers inaccessible and may require `podman system reset`. The role does not do that.
 
+#### `podman_config_storage_dropins_exclusive`
+
+Type: `bool`, Default: `False`.
+
+Whether `*.conf` files in the storage drop-in directories in `/etc/containers` that are not in `podman_config_storage_dropins` are removed. This includes `storage.conf.d`, `storage.rootful.conf.d`, `storage.rootless.conf.d` and its UID directories. Files in `/usr/share/containers` and in the home directories of users are not touched.
+
 ### Options for `main` > `podman_config_storage_dropins`
 
 - **`name`** (Type: `str`, **required**).
@@ -71,6 +77,7 @@ A list of drop-in files for the storage configuration of Podman (see [**containe
       ansible.builtin.import_role:
         name: lingfra.podman.podman_config
       vars:
+        podman_config_storage_dropins_exclusive: true
         podman_config_storage_dropins:
           # store images pulled by rootful Podman on a separate partition
           - name: 50-imagestore

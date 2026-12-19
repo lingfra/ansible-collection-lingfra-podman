@@ -7,6 +7,7 @@
 #   podman_config_dropin_config:    name of the config file without .conf,
 #                                   e. g. storage
 #   podman_config_dropin_list:      list of drop-ins, see argument_specs.yaml
+#   podman_config_dropin_exclusive: remove drop-ins that are not in the list
 
 # ---------- Validation ----------
 
@@ -133,3 +134,44 @@
   loop_control:
     loop_var: podman_config_dropin
     label: "{{ podman_config_dropin.path }}"
+
+# ---------- Exclusive ----------
+
+# Missing directories are skipped by find without an error. depth 2 includes
+# the UID directories of the rootless scope.
+- name: "Find existing drop-ins for {{ podman_config_dropin_config }}"
+  ansible.builtin.find:
+    paths:
+      - "{{ podman_config_dropin_base }}/{{ podman_config_dropin_config }}.conf.d"
+      - "{{ podman_config_dropin_base }}/{{ podman_config_dropin_config }}.rootful.conf.d"
+      - "{{ podman_config_dropin_base }}/{{ podman_config_dropin_config }}.rootless.conf.d"
+    patterns: "*.conf"
+    file_type: any
+    recurse: true
+    depth: 2
+  become: true
+  register: podman_config_dropin_found
+  when:
+    - podman_config_dropin_exclusive | bool
+
+# Only removes files Podman loads, i.e. *.conf files directly in a drop-in
+# directory or in a UID directory of the rootless scope.
+- name: "Remove unmanaged drop-ins for {{ podman_config_dropin_config }}"
+  ansible.builtin.file:
+    path: "{{ podman_config_dropin_unmanaged }}"
+    state: absent
+  become: true
+  loop: >-
+    {{ podman_config_dropin_found.files | default([])
+       | rejectattr('isdir')
+       | map(attribute='path')
+       | select('match', podman_config_dropin_loaded_regex)
+       | reject('in', podman_config_dropin_files | selectattr('state', 'eq', 'present') | map(attribute='path'))
+       | sort }}
+  loop_control:
+    loop_var: podman_config_dropin_unmanaged
+  vars:
+    podman_config_dropin_loaded_regex: >-
+      ^{{ (podman_config_dropin_base ~ '/' ~ podman_config_dropin_config) | regex_escape }}\.(conf\.d|rootful\.conf\.d|rootless\.conf\.d(/[0-9]+)?)/[^/]+\.conf$
+  when:
+    - podman_config_dropin_exclusive | bool
