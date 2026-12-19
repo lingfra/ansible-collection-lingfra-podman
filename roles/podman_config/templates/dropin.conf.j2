@@ -1,0 +1,51 @@
+{#-
+  Renders podman_config_dropin.settings as TOML. The template is independent
+  of the config file, so it can be used for all drop-in directories described
+  in containers-config(5) (storage.conf, containers.conf, registries.conf).
+
+  - dicts become tables ([a.b])
+  - non-empty lists of dicts become arrays of tables ([[a.b]])
+  - everything else is a value; JSON strings, numbers, booleans and arrays
+    are valid TOML, so the YAML type is kept (e. g. "true" stays a string)
+
+  Values of a table are written before its sub-tables, as TOML requires.
+  Ansible renders templates with trim_blocks, so every output line ends with
+  its own newline.
+-#}
+# Managed by Ansible role lingfra.podman.podman_config
+{% macro key(name) %}{{ name if name is match('^[A-Za-z0-9_-]+$') else name | to_json }}{% endmacro %}
+{% macro table(path, data, array=false) %}
+{% set ns = namespace(values=[], tables=[], arrays=[]) %}
+{% for name, value in data.items() %}
+{% if value is mapping %}
+{% set ns.tables = ns.tables + [name] %}
+{% elif value is iterable and value is not string and value | length > 0
+      and value | reject('mapping') | list | length == 0 %}
+{% set ns.arrays = ns.arrays + [name] %}
+{% else %}
+{% set ns.values = ns.values + [name] %}
+{% endif %}
+{% endfor %}
+{# A table header is only needed for its own values. Skipping it for tables
+   with only sub-tables avoids empty headers like [storage] before
+   [storage.options]. An empty dict keeps its header. #}
+{% if array %}
+
+[[{{ path | join('.') }}]]
+{% elif path and (ns.values or not (ns.tables or ns.arrays)) %}
+
+[{{ path | join('.') }}]
+{% endif %}
+{% for name in ns.values %}
+{{ key(name) }} = {{ data[name] | to_json }}
+{% endfor %}
+{% for name in ns.tables %}
+{{ table(path + [key(name)], data[name]) -}}
+{% endfor %}
+{% for name in ns.arrays %}
+{% for element in data[name] %}
+{{ table(path + [key(name)], element, true) -}}
+{% endfor %}
+{% endfor %}
+{% endmacro %}
+{{ table([], podman_config_dropin.settings) -}}

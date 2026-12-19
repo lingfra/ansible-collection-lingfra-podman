@@ -5,3 +5,10 @@
 # As this role is also used as a dependency, this is a way to disable this role.
 # This could be desired if a custom configuration is made, which conflicts with the configuration provided by this role.
 podman_config_enable: true
+# A list of drop-in files for the storage configuration of Podman, see containers-storage.conf(5).
+# Every entry is written to `/etc/containers/storage.conf.d/<name>.conf` or to the directory of its `scope`.
+# Podman loads the drop-ins after the main `storage.conf` in the lexicographic order of their file names,
+# later files override earlier ones, see containers-config(5).
+# Changing `driver`, `graphroot`, `runroot` or `imagestore` on a host with existing storage can make existing
+# images and containers inaccessible and may require `podman system reset`. The role does not do that.
+podman_config_storage_dropins: []

@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   disable these restarts for all units, e. g. during maintenance
 - podman_construct: Added service option `timeout_start`, which sets
   `TimeoutStartSec=` in the container quadlet
+- podman_config: Added the variable `podman_config_storage_dropins`, which
+  manages drop-ins in `/etc/containers/storage.conf.d`,
+  `storage.rootful.conf.d` and `storage.rootless.conf.d` (also per UID), set
+  as TOML from a dict, as raw content or copied from a file
 
 ## [0.1.0] - 2025-02-02
 

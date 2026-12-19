@@ -34,7 +34,8 @@ caution!**
 - [podman_auto_update](./roles/podman_auto_update/README.md): Manages the
 `podman-auto-update.timer` for the system and for users.
 - [podman_config](./roles/podman_config/README.md): Makes the necessary
-configuration to use Podman on a host.
+configuration to use Podman on a host and manages drop-ins for its storage
+configuration.
 - [podman_construct](./roles/podman_construct/README.md): Deploys the Podman
 components.
 - [podman_image_prune](./roles/podman_image_prune/README.md): Configures a

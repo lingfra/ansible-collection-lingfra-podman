@@ -24,3 +24,10 @@
     state: present
     regexp: '^containers'
   become: true
+
+- name: "Import tasks dropins.yaml for storage.conf"
+  ansible.builtin.import_tasks:
+    file: dropins.yaml
+  vars:
+    podman_config_dropin_config: storage
+    podman_config_dropin_list: "{{ podman_config_storage_dropins }}"

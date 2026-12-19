@@ -6,7 +6,9 @@ argument_specs:
     short_description: "Main entry point for podman_config role"
     description:
       - "This role does some necessary system configuration for using Podman."
-      - "Currently this role only adds ID ranges in `/etc/subuid` and `/etc/subgid` for the user `containers` to use the user namespace mode `auto` in rootful Podman."
+      - "It adds ID ranges in `/etc/subuid` and `/etc/subgid` for the user `containers` to use the user namespace mode `auto` in rootful Podman."
+      - "It manages drop-in files for the storage configuration of Podman in `/etc/containers`,
+        which are set in the inventory with `podman_config_storage_dropins`."
     author:
       - "Stella Kemmerling"
     options:
@@ -18,3 +20,118 @@ argument_specs:
           - "Setting this to `false` results in skipping the include for the configuration tasks."
           - "As this role is also used as a dependency, this is a way to disable this role."
           - "This could be desired if a custom configuration is made, which conflicts with the configuration provided by this role."
+      podman_config_storage_dropins:
+        type: "list"
+        elements: "dict"
+        default: []
+        description:
+          - "A list of drop-in files for the storage configuration of Podman
+            (see [**containers-storage.conf(5)**](https://github.com/containers/container-libs/blob/main/storage/docs/containers-storage.conf.5.md))."
+          - "Every entry is written to `/etc/containers/storage.conf.d/<name>.conf` or to the directory of its `scope`."
+          - "Podman loads the drop-ins after the main `storage.conf` in the lexicographic order of their file names, later files override earlier ones
+            (see [**containers-config(5)**](https://github.com/containers/container-libs/blob/main/common/docs/containers-config.5.md))."
+          - "Changing `driver`, `graphroot`, `runroot` or `imagestore` on a host with existing storage can make existing images and containers inaccessible
+            and may require `podman system reset`. The role does not do that."
+        options:
+          name:
+            type: "str"
+            required: true
+            description:
+              - "The name of the drop-in file without the suffix `.conf`, which is added by the role, because Podman ignores files without it."
+              - "Only letters, digits, `.`, `_` and `-` are allowed."
+              - "Use a numeric prefix to control the order, e. g. `50-imagestore`."
+          state:
+            type: "str"
+            default: "present"
+            choices:
+              - "present"
+              - "absent"
+            description:
+              - "Whether the drop-in file should exist."
+              - "With `absent`, the file is removed and none of `settings`, `content` or `file` must be set."
+          scope:
+            type: "str"
+            default: "all"
+            choices:
+              - "all"
+              - "rootful"
+              - "rootless"
+            description:
+              - "For which Podman processes the drop-in is loaded."
+              - "`all` writes to `storage.conf.d`, which is loaded by rootful and rootless Podman."
+              - "`rootful` writes to `storage.rootful.conf.d`, which is only loaded by rootful Podman (UID 0)."
+              - "`rootless` writes to `storage.rootless.conf.d`, which is only loaded by rootless Podman (UID > 0)."
+          uid:
+            type: "int"
+            required: false
+            description:
+              - "Only loads the drop-in for the rootless Podman of the user with this UID, by writing it to `storage.rootless.conf.d/<uid>/`."
+              - "Requires `scope: rootless`."
+          settings:
+            type: "dict"
+            required: false
+            description:
+              - "The settings of the drop-in as a nested dict, which is rendered as TOML."
+              - "Dicts become tables (e. g. `storage.options.overlay` becomes `[storage.options.overlay]`), lists of dicts become arrays of tables
+                and all other values are written with their YAML type."
+              - "Quote values that Podman expects as string, e. g. the string bools `skip_mount_home: \"true\"`."
+              - "Mutually exclusive with `content` and `file`."
+          content:
+            type: "str"
+            required: false
+            description:
+              - "The content of the drop-in as raw TOML, for settings that can not be expressed with `settings`."
+              - "Mutually exclusive with `settings` and `file`."
+          file:
+            type: "str"
+            required: false
+            description:
+              - "A file on the Ansible controller that is copied as drop-in, e. g. `\"{{ inventory_dir }}/files/storage/50-imagestore.conf\"`."
+              - "Relative paths are searched like the `src` of
+                [**ansible.builtin.copy**](https://docs.ansible.com/ansible/latest/collections/ansible/builtin/copy_module.html),
+                i.e. in the `files` directory next to the playbook."
+              - "Mutually exclusive with `settings` and `content`."
+    examples: |
+      ```yaml
+      - name: "Configure Podman"
+        hosts: all
+        tasks:
+          - name: "Import role lingfra.podman.podman_config"
+            ansible.builtin.import_role:
+              name: lingfra.podman.podman_config
+            vars:
+              podman_config_storage_dropins:
+                # store images pulled by rootful Podman on a separate partition
+                - name: 50-imagestore
+                  scope: rootful
+                  settings:
+                    storage:
+                      imagestore: /srv/containers/images
+                # for rootful and rootless Podman
+                - name: 60-overlay
+                  settings:
+                    storage:
+                      options:
+                        additionalimagestores:
+                          - /mnt/shared-images
+                        overlay:
+                          mountopt: "nodev,metacopy=on"
+                # only for the rootless Podman of the user with UID 1000
+                - name: 50-graphroot
+                  scope: rootless
+                  uid: 1000
+                  settings:
+                    storage:
+                      graphroot: /srv/containers/alice
+                # raw TOML
+                - name: 70-transient
+                  content: |
+                    [storage]
+                    transient_store = true
+                # copied from the inventory
+                - name: 80-custom
+                  file: "{{ inventory_dir }}/files/storage/80-custom.conf"
+                # remove a drop-in written before
+                - name: 40-legacy
+                  state: absent
+      ```

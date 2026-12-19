@@ -2,3 +2,13 @@
 # tasks file for podman_config
 
 podman_config_rootful_id_range: "2147483647:2147483648"
+
+# Directory with the config files and drop-in directories of Podman, see
+# containers-config(5).
+podman_config_dropin_base: /etc/containers
+
+# Checks that a drop-in is valid TOML before it is written. tomllib requires
+# Python >= 3.11 on the target; with older versions the check is skipped.
+podman_config_dropin_validate: >-
+  python3 -c 'import sys, importlib.util;
+  importlib.util.find_spec("tomllib") and __import__("tomllib").load(open(sys.argv[1], "rb"))' %s
