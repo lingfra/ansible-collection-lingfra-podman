@@ -57,7 +57,7 @@ Whether `*.conf` files in the storage drop-in directories in `/etc/containers` t
 
 - `settings` (Type: `dict`, optional).
 
-  The settings of the drop-in as a nested dict, which is rendered as TOML. Dicts become tables (e. g. `storage.options.overlay` becomes `[storage.options.overlay]`), lists of dicts become arrays of tables and all other values are written with their YAML type. Quote values that Podman expects as string, e. g. the string bools `skip_mount_home: "true"`. Mutually exclusive with `content` and `file`.
+  The settings of the drop-in as a nested dict, which is rendered as TOML. Dicts become tables (e. g. `storage.options.overlay` becomes `[storage.options.overlay]`), lists that only contain dicts become arrays of tables (e. g. `registry` becomes `[[registry]]`) and all other values are written with their YAML type. Dicts inside other values become inline tables, e. g. `env: ["A=1", {append: true}]` becomes `env = ["A=1", { append = true }]`. Quote values that Podman expects as string, e. g. the string bools `skip_mount_home: "true"`. Mutually exclusive with `content` and `file`.
 
 - `content` (Type: `str`, optional).
 

@@ -7,6 +7,8 @@
   - non-empty lists of dicts become arrays of tables ([[a.b]])
   - everything else is a value; JSON strings, numbers, booleans and arrays
     are valid TOML, so the YAML type is kept (e. g. "true" stays a string)
+  - dicts inside a value become inline tables, e. g. the append attribute of
+    string arrays in containers.conf: env = ["A=1", { append = true }]
 
   Values of a table are written before its sub-tables, as TOML requires.
   Ansible renders templates with trim_blocks, so every output line ends with
@@ -14,6 +16,15 @@
 -#}
 # Managed by Ansible role lingfra.podman.podman_config
 {% macro key(name) %}{{ name if name is match('^[A-Za-z0-9_-]+$') else name | to_json }}{% endmacro %}
+{% macro value(data) %}
+{%- if data is mapping -%}
+{ {% for name, element in data.items() %}{{ key(name) }} = {{ value(element) }}{{ ', ' if not loop.last }}{% endfor %} }
+{%- elif data is iterable and data is not string -%}
+[{% for element in data %}{{ value(element) }}{{ ', ' if not loop.last }}{% endfor %}]
+{%- else -%}
+{{ data | to_json }}
+{%- endif -%}
+{% endmacro %}
 {% macro table(path, data, array=false) %}
 {% set ns = namespace(values=[], tables=[], arrays=[]) %}
 {% for name, value in data.items() %}
@@ -37,7 +48,7 @@
 [{{ path | join('.') }}]
 {% endif %}
 {% for name in ns.values %}
-{{ key(name) }} = {{ data[name] | to_json }}
+{{ key(name) }} = {{ value(data[name]) }}
 {% endfor %}
 {% for name in ns.tables %}
 {{ table(path + [key(name)], data[name]) -}}
