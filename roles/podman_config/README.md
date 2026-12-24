@@ -14,6 +14,8 @@ It adds ID ranges in `/etc/subuid` and `/etc/subgid` for the user `containers` t
 It manages drop-in files in `/etc/containers` for the storage configuration (`storage.conf`), the engine configuration (`containers.conf`) and the registry configuration (`registries.conf`) of Podman, which are set in the inventory with `podman_config_storage_dropins`, `podman_config_containers_dropins` and `podman_config_registries_dropins`.
 Podman loads the drop-ins after the main config file in the lexicographic order of their file names, later files override earlier ones (see [**containers-config(5)**](https://github.com/containers/container-libs/blob/main/common/docs/containers-config.5.md)).
 All three lists take the same options. Drop-ins are written to `<config>.conf.d`, `<config>.rootful.conf.d`, `<config>.rootless.conf.d` or `<config>.rootless.conf.d/<uid>`, where `<config>` is `storage`, `containers` or `registries`.
+All tasks of this role have the tag `podman_config`, e. g. to skip them in a bigger playbook with `--skip-tags podman_config`.
+Ansible validates the role variables even if the tag is skipped. Set the tag on the import of the role as well to skip the validation. With `include_role`, the tag is also required on the include to run the role with `--tags podman_config`.
 
 ### Options for `main`
 
@@ -170,6 +172,8 @@ Whether `*.conf` files in the registry drop-in directories in `/etc/containers` 
     - name: "Import role lingfra.podman.podman_config"
       ansible.builtin.import_role:
         name: lingfra.podman.podman_config
+      tags:
+        - podman_config
       vars:
         podman_config_storage_dropins_exclusive: true
         podman_config_storage_dropins:
