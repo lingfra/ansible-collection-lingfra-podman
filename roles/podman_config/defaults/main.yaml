@@ -17,3 +17,26 @@ podman_config_storage_dropins: []
 # This includes `storage.conf.d`, `storage.rootful.conf.d`, `storage.rootless.conf.d` and its UID directories.
 # Files in `/usr/share/containers` and in the home directories of users are not touched.
 podman_config_storage_dropins_exclusive: false
+# A list of drop-in files for the engine configuration of Podman, see containers.conf(5).
+# Every entry is written to `/etc/containers/containers.conf.d/<name>.conf` or to the directory of its `scope`.
+# String arrays override the ones of earlier files, unless the array ends with `{append: true}`.
+# The options are the same as for `podman_config_storage_dropins`.
+podman_config_containers_dropins: []
+# Whether `*.conf` files in the engine drop-in directories in `/etc/containers` that are not in
+# `podman_config_containers_dropins` are removed.
+# This includes `containers.conf.d`, `containers.rootful.conf.d`, `containers.rootless.conf.d` and its UID directories,
+# also files installed by packages or images.
+# Files in `/usr/share/containers` and in the home directories of users are not touched.
+podman_config_containers_dropins_exclusive: false
+# A list of drop-in files for the registry configuration of Podman, see containers-registries.conf(5).
+# Every entry is written to `/etc/containers/registries.conf.d/<name>.conf` or to the directory of its `scope`.
+# Drop-ins must use the version 2 format, i.e. `unqualified-search-registries` and `[[registry]]` tables.
+# `[[registry]]` tables with the same `prefix` as in an earlier file replace it, others are added.
+# The options are the same as for `podman_config_storage_dropins`.
+podman_config_registries_dropins: []
+# Whether `*.conf` files in the registry drop-in directories in `/etc/containers` that are not in
+# `podman_config_registries_dropins` are removed.
+# This includes `registries.conf.d`, `registries.rootful.conf.d`, `registries.rootless.conf.d` and its UID directories,
+# also files installed by packages, e. g. the short-name aliases of some distributions.
+# Files in `/usr/share/containers` and in the home directories of users are not touched.
+podman_config_registries_dropins_exclusive: false

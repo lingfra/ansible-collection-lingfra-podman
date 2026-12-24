@@ -30,6 +30,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as TOML from a dict, as raw content or copied from a file
 - podman_config: Added the variable `podman_config_storage_dropins_exclusive`
   to remove storage drop-ins that are not managed by the role
+- podman_config: Added the variables `podman_config_containers_dropins` and
+  `podman_config_registries_dropins` with the same options, which manage
+  drop-ins for `containers.conf` and `registries.conf`, and the matching
+  `_exclusive` variables. Dicts inside values of `settings` are rendered as
+  TOML inline tables, e. g. for `{append: true}` in string arrays of
+  `containers.conf`
 
 ## [0.1.0] - 2025-02-02
 

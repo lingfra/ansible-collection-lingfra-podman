@@ -7,8 +7,13 @@ argument_specs:
     description:
       - "This role does some necessary system configuration for using Podman."
       - "It adds ID ranges in `/etc/subuid` and `/etc/subgid` for the user `containers` to use the user namespace mode `auto` in rootful Podman."
-      - "It manages drop-in files for the storage configuration of Podman in `/etc/containers`,
-        which are set in the inventory with `podman_config_storage_dropins`."
+      - "It manages drop-in files in `/etc/containers` for the storage configuration (`storage.conf`), the engine configuration (`containers.conf`)
+        and the registry configuration (`registries.conf`) of Podman, which are set in the inventory with `podman_config_storage_dropins`,
+        `podman_config_containers_dropins` and `podman_config_registries_dropins`."
+      - "Podman loads the drop-ins after the main config file in the lexicographic order of their file names, later files override earlier ones
+        (see [**containers-config(5)**](https://github.com/containers/container-libs/blob/main/common/docs/containers-config.5.md))."
+      - "All three lists take the same options. Drop-ins are written to `<config>.conf.d`, `<config>.rootful.conf.d`, `<config>.rootless.conf.d`
+        or `<config>.rootless.conf.d/<uid>`, where `<config>` is `storage`, `containers` or `registries`."
     author:
       - "Stella Kemmerling"
     options:
@@ -28,11 +33,9 @@ argument_specs:
           - "A list of drop-in files for the storage configuration of Podman
             (see [**containers-storage.conf(5)**](https://github.com/containers/container-libs/blob/main/storage/docs/containers-storage.conf.5.md))."
           - "Every entry is written to `/etc/containers/storage.conf.d/<name>.conf` or to the directory of its `scope`."
-          - "Podman loads the drop-ins after the main `storage.conf` in the lexicographic order of their file names, later files override earlier ones
-            (see [**containers-config(5)**](https://github.com/containers/container-libs/blob/main/common/docs/containers-config.5.md))."
           - "Changing `driver`, `graphroot`, `runroot` or `imagestore` on a host with existing storage can make existing images and containers inaccessible
             and may require `podman system reset`. The role does not do that."
-        options:
+        options: &podman_config_dropin_options
           name:
             type: "str"
             required: true
@@ -58,14 +61,14 @@ argument_specs:
               - "rootless"
             description:
               - "For which Podman processes the drop-in is loaded."
-              - "`all` writes to `storage.conf.d`, which is loaded by rootful and rootless Podman."
-              - "`rootful` writes to `storage.rootful.conf.d`, which is only loaded by rootful Podman (UID 0)."
-              - "`rootless` writes to `storage.rootless.conf.d`, which is only loaded by rootless Podman (UID > 0)."
+              - "`all` writes to `<config>.conf.d`, which is loaded by rootful and rootless Podman."
+              - "`rootful` writes to `<config>.rootful.conf.d`, which is only loaded by rootful Podman (UID 0)."
+              - "`rootless` writes to `<config>.rootless.conf.d`, which is only loaded by rootless Podman (UID > 0)."
           uid:
             type: "int"
             required: false
             description:
-              - "Only loads the drop-in for the rootless Podman of the user with this UID, by writing it to `storage.rootless.conf.d/<uid>/`."
+              - "Only loads the drop-in for the rootless Podman of the user with this UID, by writing it to `<config>.rootless.conf.d/<uid>/`."
               - "Requires `scope: rootless`."
           settings:
             type: "dict"
@@ -98,6 +101,45 @@ argument_specs:
         description:
           - "Whether `*.conf` files in the storage drop-in directories in `/etc/containers` that are not in `podman_config_storage_dropins` are removed."
           - "This includes `storage.conf.d`, `storage.rootful.conf.d`, `storage.rootless.conf.d` and its UID directories."
+          - "Files in `/usr/share/containers` and in the home directories of users are not touched."
+      podman_config_containers_dropins:
+        type: "list"
+        elements: "dict"
+        default: []
+        description:
+          - "A list of drop-in files for the engine configuration of Podman
+            (see [**containers.conf(5)**](https://github.com/containers/container-libs/blob/main/common/docs/containers.conf.5.md))."
+          - "Every entry is written to `/etc/containers/containers.conf.d/<name>.conf` or to the directory of its `scope`."
+          - "String arrays override the ones of earlier files, unless the array ends with `{append: true}`."
+          - "The options are the same as for `podman_config_storage_dropins`."
+        options: *podman_config_dropin_options
+      podman_config_containers_dropins_exclusive:
+        type: "bool"
+        default: false
+        description:
+          - "Whether `*.conf` files in the engine drop-in directories in `/etc/containers` that are not in `podman_config_containers_dropins` are removed."
+          - "This includes `containers.conf.d`, `containers.rootful.conf.d`, `containers.rootless.conf.d` and its UID directories,
+            also files installed by packages or images."
+          - "Files in `/usr/share/containers` and in the home directories of users are not touched."
+      podman_config_registries_dropins:
+        type: "list"
+        elements: "dict"
+        default: []
+        description:
+          - "A list of drop-in files for the registry configuration of Podman
+            (see [**containers-registries.conf(5)**](https://github.com/containers/container-libs/blob/main/image/docs/containers-registries.conf.5.md))."
+          - "Every entry is written to `/etc/containers/registries.conf.d/<name>.conf` or to the directory of its `scope`."
+          - "Drop-ins must use the version 2 format, i.e. `unqualified-search-registries` and `[[registry]]` tables.
+            `[[registry]]` tables with the same `prefix` as in an earlier file replace it, others are added."
+          - "The options are the same as for `podman_config_storage_dropins`."
+        options: *podman_config_dropin_options
+      podman_config_registries_dropins_exclusive:
+        type: "bool"
+        default: false
+        description:
+          - "Whether `*.conf` files in the registry drop-in directories in `/etc/containers` that are not in `podman_config_registries_dropins` are removed."
+          - "This includes `registries.conf.d`, `registries.rootful.conf.d`, `registries.rootless.conf.d` and its UID directories,
+            also files installed by packages, e. g. the short-name aliases of some distributions."
           - "Files in `/usr/share/containers` and in the home directories of users are not touched."
     examples: |
       ```yaml
@@ -143,4 +185,26 @@ argument_specs:
                 # remove a drop-in written before
                 - name: 40-legacy
                   state: absent
+
+              podman_config_containers_dropins:
+                - name: 50-engine
+                  settings:
+                    containers:
+                      # appended to the env of earlier files instead of replacing it
+                      env:
+                        - "TZ=Europe/Berlin"
+                        - append: true
+                    engine:
+                      events_logger: file
+
+              podman_config_registries_dropins:
+                - name: 50-mirror
+                  settings:
+                    unqualified-search-registries:
+                      - docker.io
+                    registry:
+                      - prefix: docker.io
+                        location: docker.io
+                        mirror:
+                          - location: mirror.example.com
       ```
