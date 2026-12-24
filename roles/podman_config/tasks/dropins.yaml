@@ -1,0 +1,177 @@
+---
+# Manages the drop-in files of one containers config file in /etc/containers,
+# see containers-config(5). The tasks do not depend on a specific config file,
+# so they can be imported for storage.conf, containers.conf and
+# registries.conf. The importing task sets:
+#
+#   podman_config_dropin_config:    name of the config file without .conf,
+#                                   e. g. storage
+#   podman_config_dropin_list:      list of drop-ins, see argument_specs.yaml
+#   podman_config_dropin_exclusive: remove drop-ins that are not in the list
+
+# ---------- Validation ----------
+
+- name: "Validate drop-ins for {{ podman_config_dropin_config }}"
+  ansible.builtin.assert:
+    that:
+      - podman_config_dropin.name | default('') is match('^[A-Za-z0-9._-]+$')
+      - podman_config_dropin.name is not match('.*\.conf$')
+      - (podman_config_dropin.state | default('present')) in ['present', 'absent']
+      - (podman_config_dropin.scope | default('all')) in ['all', 'rootful', 'rootless']
+      - podman_config_dropin.uid is not defined or (podman_config_dropin.scope | default('all')) == 'rootless'
+      - podman_config_dropin.uid is not defined or podman_config_dropin.uid | string is match('^[0-9]+$')
+      - (podman_config_dropin.state | default('present')) == 'absent' or podman_config_dropin_sources | length == 1
+      - podman_config_dropin_sources | length <= 1
+    fail_msg: >-
+      Invalid {{ podman_config_dropin_config }}.conf drop-in
+      '{{ podman_config_dropin.name | default('') }}':
+      name must only contain letters, digits, '.', '_' and '-' and must not end with '.conf',
+      state must be present or absent,
+      scope must be all, rootful or rootless,
+      uid must be a numeric UID and requires scope rootless,
+      and exactly one of settings, content or file must be set (none when state is absent).
+    quiet: true
+  loop: "{{ podman_config_dropin_list }}"
+  loop_control:
+    loop_var: podman_config_dropin
+    label: "{{ podman_config_dropin.name | default('') }}"
+  vars:
+    podman_config_dropin_sources: "{{ ['settings', 'content', 'file'] | select('in', podman_config_dropin) | list }}"
+
+- name: "Reset collected drop-ins for {{ podman_config_dropin_config }}"
+  ansible.builtin.set_fact:
+    podman_config_dropin_files: []
+
+# Adds the target directory (dir), the directory of the scope (scope_dir) and
+# the file path (path) to every drop-in.
+- name: "Collect drop-ins for {{ podman_config_dropin_config }}"
+  ansible.builtin.set_fact:
+    podman_config_dropin_files: >-
+      {{ podman_config_dropin_files + [podman_config_dropin | combine({
+           'state': podman_config_dropin.state | default('present'),
+           'scope_dir': podman_config_dropin_scope_dir,
+           'dir': podman_config_dropin_dir,
+           'path': podman_config_dropin_dir ~ '/' ~ podman_config_dropin.name ~ '.conf',
+         })] }}
+  loop: "{{ podman_config_dropin_list }}"
+  loop_control:
+    loop_var: podman_config_dropin
+    label: "{{ podman_config_dropin.name }}"
+  vars:
+    podman_config_dropin_scope: "{{ podman_config_dropin.scope | default('all') }}"
+    podman_config_dropin_scope_dir: >-
+      {{ podman_config_dropin_base }}/{{ podman_config_dropin_config }}
+      {{- '' if podman_config_dropin_scope == 'all' else '.' ~ podman_config_dropin_scope }}.conf.d
+    podman_config_dropin_dir: >-
+      {{ podman_config_dropin_scope_dir }}
+      {{- ('/' ~ podman_config_dropin.uid) if podman_config_dropin.uid is defined else '' }}
+
+- name: "Ensure unique file names of drop-ins for {{ podman_config_dropin_config }}"
+  ansible.builtin.assert:
+    that:
+      - podman_config_dropin_paths | length == podman_config_dropin_paths | unique | length
+    fail_msg: >-
+      Several {{ podman_config_dropin_config }}.conf drop-ins use the same file:
+      {% for path in podman_config_dropin_paths | unique if podman_config_dropin_paths | select('eq', path) | list | length > 1 %}{{ path }} {% endfor %}
+    quiet: true
+  vars:
+    podman_config_dropin_paths: "{{ podman_config_dropin_files | map(attribute='path') | list }}"
+
+# ---------- Drop-ins ----------
+
+# Sorted, so the directory of a scope is created before its UID directories.
+- name: "Create drop-in directories for {{ podman_config_dropin_config }}"
+  ansible.builtin.file:
+    path: "{{ podman_config_dropin_directory }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+  loop: >-
+    {{ (podman_config_dropin_present | map(attribute='scope_dir') | list
+        + podman_config_dropin_present | map(attribute='dir') | list) | unique | sort }}
+  loop_control:
+    loop_var: podman_config_dropin_directory
+  vars:
+    podman_config_dropin_present: "{{ podman_config_dropin_files | selectattr('state', 'eq', 'present') }}"
+
+- name: "Template drop-ins from settings for {{ podman_config_dropin_config }}"
+  ansible.builtin.template:
+    src: dropin.conf.j2
+    dest: "{{ podman_config_dropin.path }}"
+    owner: root
+    group: root
+    mode: "0644"
+    validate: "{{ podman_config_dropin_validate }}"
+  become: true
+  loop: "{{ podman_config_dropin_files | selectattr('state', 'eq', 'present') | selectattr('settings', 'defined') }}"
+  loop_control:
+    loop_var: podman_config_dropin
+    label: "{{ podman_config_dropin.path }}"
+
+- name: "Copy drop-ins from content or file for {{ podman_config_dropin_config }}"
+  ansible.builtin.copy:
+    content: "{{ podman_config_dropin.content | default(omit) }}"
+    src: "{{ podman_config_dropin.file | default(omit) }}"
+    dest: "{{ podman_config_dropin.path }}"
+    owner: root
+    group: root
+    mode: "0644"
+    validate: "{{ podman_config_dropin_validate }}"
+  become: true
+  loop: "{{ podman_config_dropin_files | selectattr('state', 'eq', 'present') | rejectattr('settings', 'defined') }}"
+  loop_control:
+    loop_var: podman_config_dropin
+    label: "{{ podman_config_dropin.path }}"
+
+- name: "Remove absent drop-ins for {{ podman_config_dropin_config }}"
+  ansible.builtin.file:
+    path: "{{ podman_config_dropin.path }}"
+    state: absent
+  become: true
+  loop: "{{ podman_config_dropin_files | selectattr('state', 'eq', 'absent') }}"
+  loop_control:
+    loop_var: podman_config_dropin
+    label: "{{ podman_config_dropin.path }}"
+
+# ---------- Exclusive ----------
+
+# Missing directories are skipped by find without an error. depth 2 includes
+# the UID directories of the rootless scope.
+- name: "Find existing drop-ins for {{ podman_config_dropin_config }}"
+  ansible.builtin.find:
+    paths:
+      - "{{ podman_config_dropin_base }}/{{ podman_config_dropin_config }}.conf.d"
+      - "{{ podman_config_dropin_base }}/{{ podman_config_dropin_config }}.rootful.conf.d"
+      - "{{ podman_config_dropin_base }}/{{ podman_config_dropin_config }}.rootless.conf.d"
+    patterns: "*.conf"
+    file_type: any
+    recurse: true
+    depth: 2
+  become: true
+  register: podman_config_dropin_found
+  when:
+    - podman_config_dropin_exclusive | bool
+
+# Only removes files Podman loads, i.e. *.conf files directly in a drop-in
+# directory or in a UID directory of the rootless scope.
+- name: "Remove unmanaged drop-ins for {{ podman_config_dropin_config }}"
+  ansible.builtin.file:
+    path: "{{ podman_config_dropin_unmanaged }}"
+    state: absent
+  become: true
+  loop: >-
+    {{ podman_config_dropin_found.files | default([])
+       | rejectattr('isdir')
+       | map(attribute='path')
+       | select('match', podman_config_dropin_loaded_regex)
+       | reject('in', podman_config_dropin_files | selectattr('state', 'eq', 'present') | map(attribute='path'))
+       | sort }}
+  loop_control:
+    loop_var: podman_config_dropin_unmanaged
+  vars:
+    podman_config_dropin_loaded_regex: >-
+      ^{{ (podman_config_dropin_base ~ '/' ~ podman_config_dropin_config) | regex_escape }}\.(conf\.d|rootful\.conf\.d|rootless\.conf\.d(/[0-9]+)?)/[^/]+\.conf$
+  when:
+    - podman_config_dropin_exclusive | bool

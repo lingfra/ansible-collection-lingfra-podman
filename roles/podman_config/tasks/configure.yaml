@@ -24,3 +24,27 @@
     state: present
     regexp: '^containers'
   become: true
+
+- name: "Import tasks dropins.yaml for storage.conf"
+  ansible.builtin.import_tasks:
+    file: dropins.yaml
+  vars:
+    podman_config_dropin_config: storage
+    podman_config_dropin_list: "{{ podman_config_storage_dropins }}"
+    podman_config_dropin_exclusive: "{{ podman_config_storage_dropins_exclusive }}"
+
+- name: "Import tasks dropins.yaml for containers.conf"
+  ansible.builtin.import_tasks:
+    file: dropins.yaml
+  vars:
+    podman_config_dropin_config: containers
+    podman_config_dropin_list: "{{ podman_config_containers_dropins }}"
+    podman_config_dropin_exclusive: "{{ podman_config_containers_dropins_exclusive }}"
+
+- name: "Import tasks dropins.yaml for registries.conf"
+  ansible.builtin.import_tasks:
+    file: dropins.yaml
+  vars:
+    podman_config_dropin_config: registries
+    podman_config_dropin_list: "{{ podman_config_registries_dropins }}"
+    podman_config_dropin_exclusive: "{{ podman_config_registries_dropins_exclusive }}"
